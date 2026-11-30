@@ -185,6 +185,12 @@ static void print_statistics(void)
      * rate, tlb_hits, and TLB-hit rate. Use two decimals for
      * percentages and handle zero addresses safely.
      */
+    fprintf("Total Addresses: ", total_addresses);
+    fprintf("Page Faults: ", page_faults);
+    fprintf("Page-Fault Rate: ", );
+    fprintf("TLB Hits: ", tlb_hits);
+    fprintf("TLB-Hit Rate: ", );
+
 }
 
 int main(int argc, char *argv[])
