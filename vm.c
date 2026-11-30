@@ -133,6 +133,8 @@ static void update_lru(int page_number)
      * latest reference in last_access[page_number].
      * Called once for EVERY logical address, including TLB hits.
      */
+    access_clock++;
+    last_access[page_number] = access_clock;
     (void)page_number;
 }
 
