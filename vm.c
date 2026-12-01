@@ -187,11 +187,19 @@ static void print_statistics(void)
      * rate, tlb_hits, and TLB-hit rate. Use two decimals for
      * percentages and handle zero addresses safely.
      */
-    fprintf("Total Addresses: ", total_addresses);
-    fprintf("Page Faults: ", page_faults);
-    fprintf("Page-Fault Rate: ", );
-    fprintf("TLB Hits: ", tlb_hits);
-    fprintf("TLB-Hit Rate: ", );
+    double page_fault_rate = 0.0;
+    double tlb_hit_rate = 0.0;
+
+    if (total_addresses > 0) {
+        page_fault_rate = ((double)page_faults / total_addresses) * 100.0;
+        tlb_hit_rate    = ((double)tlb_hits    / total_addresses) * 100.0;
+    }
+
+    printf("Total Addresses: %d\n", total_addresses);
+    printf("Page Faults: %d\n", page_faults);
+    printf("Page-Fault Rate: %d\n", page_fault_rate);
+    printf("TLB Hits: %d\n", tlb_hits);
+    printf("TLB-Hit Rate: %d\n", tlb_hit_rate);
 
 }
 
