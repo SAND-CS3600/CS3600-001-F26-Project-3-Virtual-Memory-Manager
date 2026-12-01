@@ -135,7 +135,6 @@ static void update_lru(int page_number)
      */
     access_clock++;
     last_access[page_number] = access_clock;
-    (void)page_number;
 }
 
 static int lru_page_replacement(void)
@@ -146,7 +145,30 @@ static int lru_page_replacement(void)
      * 3. Return its frame for reuse.
      * Do not choose the oldest-loaded page (that would be FIFO).
      */
-    return -1;
+    int victim_page = -1;
+    unsigned long oldest = ULONG_MAX;   /* match the type of last_access; needs <limits.h> */
+
+    /* 1. Find the resident page with the smallest last_access value */
+    for (int page = 0; page < NUM_PAGES; page++) {
+        if (page_table[page].valid && last_access[page] < oldest) {
+            oldest = last_access[page];
+            victim_page = page;
+        }
+    }
+
+    if (victim_page == -1) {
+        return -1;   /* no resident page found: should never happen when all 64 frames are full */
+    }
+
+    /* Remember the frame before invalidating the entry */
+    int victim_frame = page_table[victim_page].frame_number;
+
+    /* 2. Invalidate the page-table entry and every TLB mapping for it */
+    page_table[victim_page].valid = 0;
+    invalidate_tlb(victim_page);
+
+    /* 3. Return the freed frame for reuse */
+    return victim_frame;
 }
 
 static int handle_page_fault(int page_number)
