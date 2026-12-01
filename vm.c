@@ -133,7 +133,8 @@ static void update_lru(int page_number)
      * latest reference in last_access[page_number].
      * Called once for EVERY logical address, including TLB hits.
      */
-    (void)page_number;
+    access_clock++;
+    last_access[page_number] = access_clock;
 }
 
 static int lru_page_replacement(void)
@@ -144,7 +145,30 @@ static int lru_page_replacement(void)
      * 3. Return its frame for reuse.
      * Do not choose the oldest-loaded page (that would be FIFO).
      */
-    return -1;
+    int victim_page = -1;
+    unsigned long oldest = ULONG_MAX;   /* match the type of last_access; needs <limits.h> */
+
+    /* 1. Find the resident page with the smallest last_access value */
+    for (int page = 0; page < NUM_PAGES; page++) {
+        if (page_table[page].valid && last_access[page] < oldest) {
+            oldest = last_access[page];
+            victim_page = page;
+        }
+    }
+
+    if (victim_page == -1) {
+        return -1;   /* no resident page found: should never happen when all 64 frames are full */
+    }
+
+    /* Remember the frame before invalidating the entry */
+    int victim_frame = page_table[victim_page].frame_number;
+
+    /* 2. Invalidate the page-table entry and every TLB mapping for it */
+    page_table[victim_page].valid = 0;
+    invalidate_tlb(victim_page);
+
+    /* 3. Return the freed frame for reuse */
+    return victim_frame;
 }
 
 static int handle_page_fault(int page_number)
@@ -185,6 +209,20 @@ static void print_statistics(void)
      * rate, tlb_hits, and TLB-hit rate. Use two decimals for
      * percentages and handle zero addresses safely.
      */
+    double page_fault_rate = 0.0;
+    double tlb_hit_rate = 0.0;
+
+    if (total_addresses > 0) {
+        page_fault_rate = ((double)page_faults / total_addresses) * 100.0;
+        tlb_hit_rate    = ((double)tlb_hits    / total_addresses) * 100.0;
+    }
+
+    printf("Total Addresses: %d\n", total_addresses);
+    printf("Page Faults: %d\n", page_faults);
+    printf("Page-Fault Rate: %d\n", page_fault_rate);
+    printf("TLB Hits: %d\n", tlb_hits);
+    printf("TLB-Hit Rate: %d\n", tlb_hit_rate);
+
 }
 
 int main(int argc, char *argv[])
