@@ -113,8 +113,18 @@ static void invalidate_tlb(int page_number)
 static int search_page_table(int page_number)
 {
     /* TODO: Return resident frame, or -1 if page is absent. */
-    (void)page_number;
-    return -1;
+
+    /* Guard against an out-of-range page number */
+    if (page_number < 0 || page_number >= NUM_PAGES) {
+        return -1;
+    }
+
+    /* Page is resident: return the frame it lives in */
+    if (page_table[page_number].valid) {
+        return page_table[page_number].frame_number;
+    }
+
+    return -1;   /* page not in memory: caller must handle the page fault */
 }
 
 static void load_page(int page_number, int frame_number)
@@ -123,8 +133,29 @@ static void load_page(int page_number, int frame_number)
      * then read exactly PAGE_SIZE bytes into physical_memory
      * starting at frame_number * PAGE_SIZE. Check for errors.
      */
-    (void)page_number;
-    (void)frame_number;
+    long offset = (long)page_number * PAGE_SIZE;
+
+    /* 1. Seek to the start of the page in the backing store */
+    if (fseek(backing_store, offset, SEEK_SET) != 0) {
+        perror("Error seeking in backing store");
+        exit(EXIT_FAILURE);
+    }
+
+    /* 2. Read exactly PAGE_SIZE bytes into the chosen frame */
+    size_t bytes_read = fread(&physical_memory[frame_number * PAGE_SIZE],
+                              1, PAGE_SIZE, backing_store);
+
+    /* 3. Report a read error or a short read */
+    if (bytes_read != PAGE_SIZE) {
+        if (ferror(backing_store)) {
+            perror("Error reading backing store");
+        } else {
+            fprintf(stderr,
+                    "Error: short read for page %d (got %zu of %d bytes)\n",
+                    page_number, bytes_read, PAGE_SIZE);
+        }
+        exit(EXIT_FAILURE);
+    }
 }
 
 static void update_lru(int page_number)
@@ -181,8 +212,36 @@ static int handle_page_fault(int page_number)
      * 4. Update page_table and frame_to_page.
      * 5. Return selected frame number.
      */
-    (void)page_number;
-    return -1;
+    int frame;
+
+    /* 1. Count the page fault */
+    page_faults++;
+
+    /* 2. Use a free frame if one is left, otherwise evict the LRU page */
+    if (next_free_frame < NUM_FRAMES) {
+        frame = next_free_frame++;
+    } else {
+        frame = lru_page_replacement();
+        if (frame < 0 || frame >= NUM_FRAMES) {
+            fprintf(stderr, "Error: page replacement returned no frame\n");
+            exit(EXIT_FAILURE);
+        }
+        frame_to_page[frame] = -1;   /* victim's page table + TLB entries already invalidated */
+    }
+
+    /* 3. Load the page from the backing store into the frame */
+    load_page(page_number, frame);
+
+    /* 4. Update the page table and the frame-to-page map */
+    page_table[page_number].frame_number = frame;
+    page_table[page_number].valid = 1;
+    frame_to_page[frame] = page_number;
+
+    /* Make sure the TLB has the new mapping before translation finishes */
+    update_tlb(page_number, frame);
+
+    /* 5. Return the selected frame */
+    return frame;
 }
 
 static int translate_address(int logical_address)
