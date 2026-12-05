@@ -276,7 +276,7 @@ static int handle_page_fault(int page_number)
 
 static int translate_address(int logical_address)
 {
-    /* TODO:
+    /*
      * 1. Extract page number and offset.
      * 2. Search TLB. Count a hit only for a valid TLB match.
      * 3. On a miss, check page table, then handle page fault
@@ -288,8 +288,44 @@ static int translate_address(int logical_address)
      *    Logical Address: N, Physical Address: N, Value: N
      * 7. Return physical address.
      */
-    (void)logical_address;
-    return -1;
+    int page_number = get_page_number(logical_address);
+    int offset = get_offset(logical_address);
+
+    /* 2. TLB lookup: a hit counts only for a valid match */
+    int frame_number = search_tlb(page_number);
+    if (frame_number != -1) {
+        tlb_hits++;
+    } else {
+        /* 3. TLB miss: page may still be resident */
+        frame_number = search_page_table(page_number);
+        if (frame_number != -1) {
+            update_tlb(page_number, frame_number);
+        } else {
+            /* Page fault: handle_page_fault() also updates the TLB */
+            frame_number = handle_page_fault(page_number);
+        }
+    }
+
+    /* Never index physical memory with an unresolved frame */
+    if (frame_number < 0) {
+        fprintf(stderr, "Error: could not resolve a frame for page %d\n",
+                page_number);
+        exit(EXIT_FAILURE);
+    }
+
+    /* 4. Exactly one LRU update per reference, on every path */
+    update_lru(page_number);
+
+    /* 5. Physical address and signed byte */
+    int physical_address = frame_number * PAGE_SIZE + offset;
+    int8_t value = physical_memory[physical_address];
+
+    /* 6. Output line */
+    printf("Logical Address: %d, Physical Address: %d, Value: %d\n",
+           logical_address, physical_address, value);
+
+    /* 7. Return physical address */
+    return physical_address;
 }
 
 static void print_statistics(void)
