@@ -105,9 +105,8 @@ static void initialize_memory(void)
 
 static int get_page_number(int logical_address)
 {
-    /* TODO: Extract the upper eight bits. */
-    (void)logical_address;
-    return -1;
+    /* Extract the upper eight bits. */
+    return (logical_address >> 8) & 0xFF;
 }
 
 static int get_offset(int logical_address)
