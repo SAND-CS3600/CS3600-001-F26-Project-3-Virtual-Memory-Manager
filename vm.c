@@ -113,7 +113,7 @@ static void invalidate_tlb(int page_number)
 
 static int search_page_table(int page_number)
 {
-    /* TODO: Return resident frame, or -1 if page is absent. */
+    /* Return resident frame, or -1 if page is absent. */
 
     /* Guard against an out-of-range page number */
     if (page_number < 0 || page_number >= NUM_PAGES) {
@@ -130,7 +130,7 @@ static int search_page_table(int page_number)
 
 static void load_page(int page_number, int frame_number)
 {
-    /* TODO: Seek to page_number * PAGE_SIZE in backing_store,
+    /* Seek to page_number * PAGE_SIZE in backing_store,
      * then read exactly PAGE_SIZE bytes into physical_memory
      * starting at frame_number * PAGE_SIZE. Check for errors.
      */
@@ -161,7 +161,7 @@ static void load_page(int page_number, int frame_number)
 
 static void update_lru(int page_number)
 {
-    /* TODO: Increment access_clock and record this page's
+    /* Increment access_clock and record this page's
      * latest reference in last_access[page_number].
      * Called once for EVERY logical address, including TLB hits.
      */
@@ -171,14 +171,14 @@ static void update_lru(int page_number)
 
 static int lru_page_replacement(void)
 {
-    /* TODO: Only called when all 64 frames are occupied.
+    /* Only called when all 64 frames are occupied.
      * 1. Find resident page with smallest last_access value.
      * 2. Invalidate its page-table entry and all TLB mappings.
      * 3. Return its frame for reuse.
      * Do not choose the oldest-loaded page (that would be FIFO).
      */
     int victim_page = -1;
-    unsigned long oldest = ULONG_MAX;   /* match the type of last_access; needs <limits.h> */
+    unsigned long oldest = ULLONG_MAX;   /* match the type of last_access; needs <limits.h> */
 
     /* 1. Find the resident page with the smallest last_access value */
     for (int page = 0; page < NUM_PAGES; page++) {
@@ -205,7 +205,7 @@ static int lru_page_replacement(void)
 
 static int handle_page_fault(int page_number)
 {
-    /* TODO:
+    /* 
      * 1. Increment page_faults.
      * 2. Use next_free_frame while free frames remain;
      *    otherwise call lru_page_replacement().
@@ -265,7 +265,7 @@ static int translate_address(int logical_address)
 
 static void print_statistics(void)
 {
-    /* TODO: Print total_addresses, page_faults, page-fault
+    /* Print total_addresses, page_faults, page-fault
      * rate, tlb_hits, and TLB-hit rate. Use two decimals for
      * percentages and handle zero addresses safely.
      */
@@ -277,11 +277,13 @@ static void print_statistics(void)
         tlb_hit_rate    = ((double)tlb_hits    / total_addresses) * 100.0;
     }
 
-    printf("Total Addresses: %lld\n", total_addresses);
-    printf("Page Faults: %lld\n", page_faults);
-    printf("Page-Fault Rate: %lf\n", page_fault_rate);
-    printf("TLB Hits: %lld\n", tlb_hits);
-    printf("TLB-Hit Rate: %lf\n", tlb_hit_rate);
+    printf("\n========== Performance Statistics ==========\n\n");
+    printf("Total Addresses: %llu\n", total_addresses);
+    printf("Page Faults: %llu\n", page_faults);
+    printf("Page Fault Rate: %.2f%%\n", page_fault_rate);
+    printf("TLB Hits: %llu\n", tlb_hits);
+    printf("TLB Hit Rate: %.2f%%\n", tlb_hit_rate);
+    printf("\n============================================\n");
 
 }
 
