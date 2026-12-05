@@ -67,9 +67,40 @@ static void print_statistics(void);
 
 static void initialize_memory(void)
 {
-    /* TODO: Initialize all page-table entries, TLB entries,
+    /* Initialize all page-table entries, TLB entries,
      * frame_to_page, last_access, clocks, and counters.
      */
+
+    /* Page table and LRU info: no page is resident yet */
+    for (int page = 0; page < NUM_PAGES; page++) {
+        page_table[page].frame_number = -1;
+        page_table[page].valid = 0;
+        last_access[page] = 0;
+    }
+
+    /* TLB: every entry starts invalid */
+    for (int i = 0; i < TLB_SIZE; i++) {
+        tlb[i].page_number = -1;
+        tlb[i].frame_number = -1;
+        tlb[i].valid = 0;
+        tlb[i].insertion_order = 0;
+    }
+
+    /* Frames: none allocated (-1 means unused) */
+    for (int frame = 0; frame < NUM_FRAMES; frame++) {
+        frame_to_page[frame] = -1;
+    }
+
+    /* Physical memory starts empty */
+    memset(physical_memory, 0, sizeof(physical_memory));
+
+    /* Clocks and counters */
+    access_clock = 0;
+    tlb_insertion_clock = 0;
+    next_free_frame = 0;
+    total_addresses = 0;
+    page_faults = 0;
+    tlb_hits = 0;
 }
 
 static int get_page_number(int logical_address)
