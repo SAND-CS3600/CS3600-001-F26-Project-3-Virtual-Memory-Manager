@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+#include <limits.h>
 
 #define PAGE_SIZE 256
 #define NUM_PAGES 256
@@ -276,11 +277,11 @@ static void print_statistics(void)
         tlb_hit_rate    = ((double)tlb_hits    / total_addresses) * 100.0;
     }
 
-    printf("Total Addresses: %d\n", total_addresses);
-    printf("Page Faults: %d\n", page_faults);
-    printf("Page-Fault Rate: %d\n", page_fault_rate);
-    printf("TLB Hits: %d\n", tlb_hits);
-    printf("TLB-Hit Rate: %d\n", tlb_hit_rate);
+    printf("Total Addresses: %lld\n", total_addresses);
+    printf("Page Faults: %lld\n", page_faults);
+    printf("Page-Fault Rate: %lf\n", page_fault_rate);
+    printf("TLB Hits: %lld\n", tlb_hits);
+    printf("TLB-Hit Rate: %lf\n", tlb_hit_rate);
 
 }
 
