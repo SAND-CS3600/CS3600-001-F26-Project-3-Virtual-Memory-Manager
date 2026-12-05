@@ -111,9 +111,8 @@ static int get_page_number(int logical_address)
 
 static int get_offset(int logical_address)
 {
-    /* TODO: Extract the lower eight bits. */
-    (void)logical_address;
-    return -1;
+    /* Extract the lower eight bits. */
+    return logical_address & 0xFF;
 }
 
 static int search_tlb(int page_number)
