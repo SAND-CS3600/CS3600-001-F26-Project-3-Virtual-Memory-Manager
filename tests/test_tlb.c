@@ -1,20 +1,10 @@
-#include <stdio.h>
-
-#define TLB_SIZE 16
-
-/* Same definitions as the top of vm.c */
-typedef struct {
-    int page_number;
-    int frame_number;
-    int valid;
-    unsigned long long insertion_order;
-} TLBEntry;
-
-static TLBEntry tlb[TLB_SIZE];
-static unsigned long long tlb_insertion_clock = 0;
-static unsigned long long tlb_hits = 0;
-
-#include "tlb.c"
+/*
+ * Unit tests for the TLB functions in vm.c.
+ * Build and run from the project root:
+ *   gcc -Wall -Wextra -std=c11 -Wno-unused-function tests/test_tlb.c -o test_tlb && ./test_tlb
+ */
+#define VM_NO_MAIN
+#include "../vm.c"
 
 static int fails = 0;
 #define CHECK(cond, msg) do { \
@@ -54,12 +44,12 @@ int main(void)
     CHECK(search_tlb(5) == -1, "miss on empty TLB");
     CHECK(tlb_hits == 0, "miss does not count a hit");
 
-    printf("--- Test 2: hit returns frame and counts ---\n");
+    printf("--- Test 2: hit returns frame; counting is left to translate_address ---\n");
     reset_tlb();
     update_tlb(7, 42);
     CHECK(search_tlb(7) == 42, "hit returns correct frame");
-    CHECK(tlb_hits == 1, "hit counted once");
-    CHECK(search_tlb(8) == -1 && tlb_hits == 1, "miss afterwards leaves counter alone");
+    CHECK(tlb_hits == 0, "search_tlb does not count hits itself");
+    CHECK(search_tlb(8) == -1, "miss for a page not in the TLB");
 
     printf("--- Test 3: fill past 16 entries, FIFO eviction ---\n");
     reset_tlb();
