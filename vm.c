@@ -67,23 +67,52 @@ static void print_statistics(void);
 
 static void initialize_memory(void)
 {
-    /* TODO: Initialize all page-table entries, TLB entries,
+    /* Initialize all page-table entries, TLB entries,
      * frame_to_page, last_access, clocks, and counters.
      */
+
+    /* Page table and LRU info: no page is resident yet */
+    for (int page = 0; page < NUM_PAGES; page++) {
+        page_table[page].frame_number = -1;
+        page_table[page].valid = 0;
+        last_access[page] = 0;
+    }
+
+    /* TLB: every entry starts invalid */
+    for (int i = 0; i < TLB_SIZE; i++) {
+        tlb[i].page_number = -1;
+        tlb[i].frame_number = -1;
+        tlb[i].valid = 0;
+        tlb[i].insertion_order = 0;
+    }
+
+    /* Frames: none allocated (-1 means unused) */
+    for (int frame = 0; frame < NUM_FRAMES; frame++) {
+        frame_to_page[frame] = -1;
+    }
+
+    /* Physical memory starts empty */
+    memset(physical_memory, 0, sizeof(physical_memory));
+
+    /* Clocks and counters */
+    access_clock = 0;
+    tlb_insertion_clock = 0;
+    next_free_frame = 0;
+    total_addresses = 0;
+    page_faults = 0;
+    tlb_hits = 0;
 }
 
 static int get_page_number(int logical_address)
 {
-    /* TODO: Extract the upper eight bits. */
-    (void)logical_address;
-    return -1;
+    /* Extract the upper eight bits. */
+    return (logical_address >> 8) & 0xFF;
 }
 
 static int get_offset(int logical_address)
 {
-    /* TODO: Extract the lower eight bits. */
-    (void)logical_address;
-    return -1;
+    /* Extract the lower eight bits. */
+    return logical_address & 0xFF;
 }
 
 static int search_tlb(int page_number)
@@ -113,7 +142,7 @@ static void invalidate_tlb(int page_number)
 
 static int search_page_table(int page_number)
 {
-    /* TODO: Return resident frame, or -1 if page is absent. */
+    /* Return resident frame, or -1 if page is absent. */
 
     /* Guard against an out-of-range page number */
     if (page_number < 0 || page_number >= NUM_PAGES) {
@@ -130,7 +159,7 @@ static int search_page_table(int page_number)
 
 static void load_page(int page_number, int frame_number)
 {
-    /* TODO: Seek to page_number * PAGE_SIZE in backing_store,
+    /* Seek to page_number * PAGE_SIZE in backing_store,
      * then read exactly PAGE_SIZE bytes into physical_memory
      * starting at frame_number * PAGE_SIZE. Check for errors.
      */
@@ -161,7 +190,7 @@ static void load_page(int page_number, int frame_number)
 
 static void update_lru(int page_number)
 {
-    /* TODO: Increment access_clock and record this page's
+    /* Increment access_clock and record this page's
      * latest reference in last_access[page_number].
      * Called once for EVERY logical address, including TLB hits.
      */
@@ -171,14 +200,14 @@ static void update_lru(int page_number)
 
 static int lru_page_replacement(void)
 {
-    /* TODO: Only called when all 64 frames are occupied.
+    /* Only called when all 64 frames are occupied.
      * 1. Find resident page with smallest last_access value.
      * 2. Invalidate its page-table entry and all TLB mappings.
      * 3. Return its frame for reuse.
      * Do not choose the oldest-loaded page (that would be FIFO).
      */
     int victim_page = -1;
-    unsigned long oldest = ULONG_MAX;   /* match the type of last_access; needs <limits.h> */
+    unsigned long oldest = ULLONG_MAX;   /* match the type of last_access; needs <limits.h> */
 
     /* 1. Find the resident page with the smallest last_access value */
     for (int page = 0; page < NUM_PAGES; page++) {
@@ -205,7 +234,7 @@ static int lru_page_replacement(void)
 
 static int handle_page_fault(int page_number)
 {
-    /* TODO:
+    /* 
      * 1. Increment page_faults.
      * 2. Use next_free_frame while free frames remain;
      *    otherwise call lru_page_replacement().
@@ -247,7 +276,7 @@ static int handle_page_fault(int page_number)
 
 static int translate_address(int logical_address)
 {
-    /* TODO:
+    /*
      * 1. Extract page number and offset.
      * 2. Search TLB. Count a hit only for a valid TLB match.
      * 3. On a miss, check page table, then handle page fault
@@ -259,13 +288,49 @@ static int translate_address(int logical_address)
      *    Logical Address: N, Physical Address: N, Value: N
      * 7. Return physical address.
      */
-    (void)logical_address;
-    return -1;
+    int page_number = get_page_number(logical_address);
+    int offset = get_offset(logical_address);
+
+    /* 2. TLB lookup: a hit counts only for a valid match */
+    int frame_number = search_tlb(page_number);
+    if (frame_number != -1) {
+        tlb_hits++;
+    } else {
+        /* 3. TLB miss: page may still be resident */
+        frame_number = search_page_table(page_number);
+        if (frame_number != -1) {
+            update_tlb(page_number, frame_number);
+        } else {
+            /* Page fault: handle_page_fault() also updates the TLB */
+            frame_number = handle_page_fault(page_number);
+        }
+    }
+
+    /* Never index physical memory with an unresolved frame */
+    if (frame_number < 0) {
+        fprintf(stderr, "Error: could not resolve a frame for page %d\n",
+                page_number);
+        exit(EXIT_FAILURE);
+    }
+
+    /* 4. Exactly one LRU update per reference, on every path */
+    update_lru(page_number);
+
+    /* 5. Physical address and signed byte */
+    int physical_address = frame_number * PAGE_SIZE + offset;
+    int8_t value = physical_memory[physical_address];
+
+    /* 6. Output line */
+    printf("Logical Address: %d, Physical Address: %d, Value: %d\n",
+           logical_address, physical_address, value);
+
+    /* 7. Return physical address */
+    return physical_address;
 }
 
 static void print_statistics(void)
 {
-    /* TODO: Print total_addresses, page_faults, page-fault
+    /* Print total_addresses, page_faults, page-fault
      * rate, tlb_hits, and TLB-hit rate. Use two decimals for
      * percentages and handle zero addresses safely.
      */
@@ -277,11 +342,13 @@ static void print_statistics(void)
         tlb_hit_rate    = ((double)tlb_hits    / total_addresses) * 100.0;
     }
 
-    printf("Total Addresses: %lld\n", total_addresses);
-    printf("Page Faults: %lld\n", page_faults);
-    printf("Page-Fault Rate: %lf\n", page_fault_rate);
-    printf("TLB Hits: %lld\n", tlb_hits);
-    printf("TLB-Hit Rate: %lf\n", tlb_hit_rate);
+    printf("\n========== Performance Statistics ==========\n\n");
+    printf("Total Addresses: %llu\n", total_addresses);
+    printf("Page Faults: %llu\n", page_faults);
+    printf("Page Fault Rate: %.2f%%\n", page_fault_rate);
+    printf("TLB Hits: %llu\n", tlb_hits);
+    printf("TLB Hit Rate: %.2f%%\n", tlb_hit_rate);
+    printf("\n============================================\n");
 
 }
 
