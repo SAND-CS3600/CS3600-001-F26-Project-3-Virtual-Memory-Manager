@@ -1,12 +1,13 @@
 /*
- * CS3600 - Virtual Memory Manager 
+ * CS3600 - Virtual Memory Manager
  * Physical memory: 64 frames; TLB: 16 entries
  * TLB replacement: FIFO; physical page replacement: LRU
  *
  * Team Name: SAND
  *
- * Complete the TODO functions. This starter intentionally does not
- * implement address translation or replacement algorithms.
+ * Translates 16-bit logical addresses to physical addresses using a
+ * FIFO TLB, a page table, demand paging from BACKING_STORE.bin, and
+ * LRU page replacement, then prints performance statistics.
  */
 
 #include <stdio.h>
@@ -117,27 +118,63 @@ static int get_offset(int logical_address)
 
 static int search_tlb(int page_number)
 {
-    /* TODO: Return the frame on a valid hit; otherwise -1.
-     * Do NOT change FIFO insertion order on a hit.
+    /* Return the frame on a valid hit; otherwise -1.
+     * A hit does not touch insertion_order, so FIFO order is unchanged.
+     * TLB hits are counted in translate_address().
      */
-    (void)page_number;
+    for (int i = 0; i < TLB_SIZE; i++) {
+        if (tlb[i].valid && tlb[i].page_number == page_number) {
+            return tlb[i].frame_number;
+        }
+    }
     return -1;
 }
 
 static void update_tlb(int page_number, int frame_number)
 {
-    /* TODO: Avoid duplicate valid entries. Reuse invalid slots.
-     * If full, replace the valid entry with the oldest
-     * insertion_order. Update insertion order only on insertion.
-     */
-    (void)page_number;
-    (void)frame_number;
+    int slot = -1;
+
+    /* Page already mapped: update its frame in place. This avoids duplicate
+     * valid entries and leaves insertion_order (FIFO position) alone. */
+    for (int i = 0; i < TLB_SIZE; i++) {
+        if (tlb[i].valid && tlb[i].page_number == page_number) {
+            tlb[i].frame_number = frame_number;
+            return;
+        }
+    }
+
+    /* Reuse an invalid slot if there is one */
+    for (int i = 0; i < TLB_SIZE; i++) {
+        if (!tlb[i].valid) {
+            slot = i;
+            break;
+        }
+    }
+
+    /* TLB full: replace the valid entry with the oldest insertion_order. */
+    if (slot == -1) {
+        slot = 0;
+        for (int i = 1; i < TLB_SIZE; i++) {
+            if (tlb[i].insertion_order < tlb[slot].insertion_order) {
+                slot = i;
+            }
+        }
+    }
+
+    tlb[slot].page_number = page_number;
+    tlb[slot].frame_number = frame_number;
+    tlb[slot].valid = 1;
+    tlb[slot].insertion_order = tlb_insertion_clock++;  /* only on insertion */
 }
 
 static void invalidate_tlb(int page_number)
 {
-    /* TODO: Invalidate ALL entries mapping the evicted page. */
-    (void)page_number;
+    /* Invalidate ALL entries mapping the evicted page. */
+    for (int i = 0; i < TLB_SIZE; i++) {
+        if (tlb[i].valid && tlb[i].page_number == page_number) {
+            tlb[i].valid = 0;
+        }
+    }
 }
 
 static int search_page_table(int page_number)
@@ -207,7 +244,7 @@ static int lru_page_replacement(void)
      * Do not choose the oldest-loaded page (that would be FIFO).
      */
     int victim_page = -1;
-    unsigned long oldest = ULLONG_MAX;   /* match the type of last_access; needs <limits.h> */
+    unsigned long long oldest = ULLONG_MAX;   /* same type as last_access */
 
     /* 1. Find the resident page with the smallest last_access value */
     for (int page = 0; page < NUM_PAGES; page++) {
@@ -234,7 +271,7 @@ static int lru_page_replacement(void)
 
 static int handle_page_fault(int page_number)
 {
-    /* 
+    /*
      * 1. Increment page_faults.
      * 2. Use next_free_frame while free frames remain;
      *    otherwise call lru_page_replacement().
@@ -349,9 +386,11 @@ static void print_statistics(void)
     printf("TLB Hits: %llu\n", tlb_hits);
     printf("TLB Hit Rate: %.2f%%\n", tlb_hit_rate);
     printf("\n============================================\n");
-
 }
 
+/* Tests define VM_NO_MAIN before including this file so they can
+ * call the functions above without a second main(). */
+#ifndef VM_NO_MAIN
 int main(int argc, char *argv[])
 {
     if (argc != 3) {
@@ -397,3 +436,4 @@ int main(int argc, char *argv[])
     fclose(backing_store);
     return EXIT_SUCCESS;
 }
+#endif /* VM_NO_MAIN */
